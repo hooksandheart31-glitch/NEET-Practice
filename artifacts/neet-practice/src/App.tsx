@@ -365,7 +365,7 @@ function HomePage({ onNavigate }: { onNavigate: (p: Page) => void }) {
       <section className="relative overflow-hidden bg-gradient-to-br from-blue-50 via-white to-green-50">
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_#dbeafe_0%,_transparent_60%)]" />
         <div className="relative max-w-6xl mx-auto px-6 pt-20 pb-24 text-center">
-          <Badge color="blue" className="mb-5">India's #1 NEET Practice Platform</Badge>
+          <Badge color="blue" className="mb-5">India's #1 NEET Gujarati Practice Platform</Badge>
           <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-slate-900 leading-tight mb-5">
             Practice Daily.<br />
             <span className="text-blue-600">Improve Your NEET Score.</span>
