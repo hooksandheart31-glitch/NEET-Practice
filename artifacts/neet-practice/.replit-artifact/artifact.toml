@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "NEET Practice"
+version = "1.0.0"
+id = "artifacts/neet-practice"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 19168
+
+[services.development]
+run = "pnpm --filter @workspace/neet-practice run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/neet-practice", "run", "build" ]
+publicDir = "artifacts/neet-practice/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "19168"
+BASE_PATH = "/"
