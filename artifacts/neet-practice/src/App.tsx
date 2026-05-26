@@ -344,31 +344,6 @@ function HomePage({ onNavigate }: { onNavigate: (p: Page) => void }) {
         </div>
       </section>
 
-      {/* Social Proof */}
-      <section className="bg-slate-50 py-16">
-        <div className="max-w-4xl mx-auto px-6 text-center">
-          <p className="text-sm font-semibold text-slate-500 uppercase tracking-widest mb-8">Trusted by NEET Aspirants</p>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-            {[
-              { name: "Priya Sharma", score: "680/720", text: "Improved my score by 80 marks in 2 months using chapter-wise practice!" },
-              { name: "Arjun Mehta", score: "695/720", text: "The mock tests are exactly like the real NEET exam. Highly recommend." },
-              { name: "Sneha Rao", score: "672/720", text: "PYQ section helped me understand the pattern. Best investment for NEET." },
-            ].map(t => (
-              <Card key={t.name} className="p-5 text-left">
-                <div className="flex items-center gap-1 text-amber-400 mb-3">
-                  {[...Array(5)].map((_, i) => <Star key={i} size={14} fill="currentColor" />)}
-                </div>
-                <p className="text-sm text-slate-600 leading-relaxed mb-3">"{t.text}"</p>
-                <div>
-                  <p className="text-sm font-bold text-slate-900">{t.name}</p>
-                  <p className="text-xs text-green-600 font-semibold">NEET Score: {t.score}</p>
-                </div>
-              </Card>
-            ))}
-          </div>
-        </div>
-      </section>
-
       {/* Pricing Preview */}
       <section className="max-w-6xl mx-auto px-6 py-20">
         <div className="text-center mb-10">
