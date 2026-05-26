@@ -74,7 +74,7 @@ function PublicNav({ onNavigate }: { onNavigate: (p: Page) => void }) {
             <BookOpen size={16} className="text-white" />
           </div>
           <span className="font-bold text-lg text-slate-900" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-            NEET<span className="text-blue-600">Practice</span>
+            NEET<span className="text-blue-600">Track</span>
           </span>
         </button>
         <div className="hidden md:flex items-center gap-6">
