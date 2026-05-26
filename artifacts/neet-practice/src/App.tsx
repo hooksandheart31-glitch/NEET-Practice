@@ -134,7 +134,7 @@ function PublicNav({ onNavigate }: { onNavigate: (p: Page) => void }) {
             <BookOpen size={16} className="text-white" />
           </div>
           <span className="font-bold text-lg text-slate-900" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-            NEET<span className="text-blue-600">Track</span>
+            Error<span className="text-blue-600">track</span>
           </span>
         </button>
         <div className="hidden md:flex items-center gap-6">
@@ -184,7 +184,7 @@ function AppNav({ current, onNavigate, onLogout }: {
               <BookOpen size={16} className="text-white" />
             </div>
             <span className="font-bold text-base text-slate-900 hidden sm:block" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-              NEET<span className="text-blue-600">Practice</span>
+              Error<span className="text-blue-600">track</span>
             </span>
           </button>
           <div className="hidden lg:flex items-center gap-1">
@@ -314,7 +314,7 @@ function Footer({ onNavigate }: { onNavigate: (p: Page) => void }) {
             <div className="w-7 h-7 rounded-lg bg-blue-600 flex items-center justify-center">
               <BookOpen size={14} className="text-white" />
             </div>
-            <span className="font-bold text-white" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>NEETPractice</span>
+            <span className="font-bold text-white" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>Errortrack</span>
           </div>
           <p className="text-sm leading-relaxed max-w-xs">India's simplest NEET preparation platform. Practice smarter, score higher.</p>
         </div>
@@ -336,7 +336,7 @@ function Footer({ onNavigate }: { onNavigate: (p: Page) => void }) {
         </div>
       </div>
       <div className="border-t border-slate-800 px-6 py-4 text-center text-xs">
-        © 2025 NEETPractice. All rights reserved.
+        © 2025 Errortrack. All rights reserved.
       </div>
     </footer>
   );
