@@ -77,6 +77,148 @@ function FieldError({ msg }: { msg?: string }) {
   return <p className="text-xs text-red-500 mt-1 flex items-center gap-1"><XCircle size={12} />{msg}</p>;
 }
 
+// ─── Google Sign-In SVG ───────────────────────────────────────────────────────
+function GoogleIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 48 48">
+      <path fill="#4285F4" d="M44.5 20H24v8.5h11.8C34.7 33.9 30.1 37 24 37c-7.2 0-13-5.8-13-13s5.8-13 13-13c3.1 0 5.9 1.1 8.1 2.9l6.4-6.4C34.6 4.1 29.6 2 24 2 11.8 2 2 11.8 2 24s9.8 22 22 22c11 0 21-8 21-22 0-1.3-.2-2.7-.5-4z"/>
+      <path fill="#34A853" d="M6.3 14.7l7 5.1C15.1 17 19.3 14 24 14c3.1 0 5.9 1.1 8.1 2.9l6.4-6.4C34.6 4.1 29.6 2 24 2c-7.6 0-14.1 4.5-17.7 10.7-.4.6-.7 1.3-1 2z"/>
+      <path fill="#FBBC05" d="M24 46c5.5 0 10.5-1.8 14.4-4.9l-6.7-5.5C29.6 37.4 26.9 38 24 38c-6.1 0-11.2-3.8-13.4-9.1l-7 5.4C7.7 41.8 15.3 46 24 46z"/>
+      <path fill="#EA4335" d="M44.5 20H24v8.5h11.8c-.9 2.6-2.6 4.8-4.9 6.3l6.7 5.5C41.7 36.9 45 30.9 45 24c0-1.3-.2-2.7-.5-4z"/>
+    </svg>
+  );
+}
+
+// ─── Google Sign-In Modal ─────────────────────────────────────────────────────
+function GoogleSignInModal({
+  onClose,
+  onSuccess,
+  mode,
+}: {
+  onClose: () => void;
+  onSuccess: (user: User) => void;
+  mode: "login" | "signup";
+}) {
+  const [step, setStep] = useState<"email" | "name">("email");
+  const [email, setEmail] = useState("");
+  const [name, setName] = useState("");
+  const [emailErr, setEmailErr] = useState("");
+  const [nameErr, setNameErr] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  const handleEmailNext = () => {
+    const err = validateEmail(email);
+    if (err) { setEmailErr(err); return; }
+    setEmailErr("");
+    const existing = findAccount(email);
+    if (existing) {
+      setLoading(true);
+      setTimeout(() => {
+        const user: User = { name: existing.name, email: existing.email, phone: existing.phone, plan: existing.plan, joinedAt: existing.joinedAt };
+        saveSession(user);
+        onSuccess(user);
+      }, 700);
+    } else {
+      setStep("name");
+    }
+  };
+
+  const handleCreate = () => {
+    if (!name.trim()) { setNameErr("Please enter your name"); return; }
+    setNameErr("");
+    setLoading(true);
+    setTimeout(() => {
+      const acc: StoredAccount = {
+        name: name.trim(), email, phone: "",
+        password: "",
+        plan: "Free Trial",
+        joinedAt: new Date().toLocaleDateString("en-IN", { month: "short", year: "numeric" }),
+      };
+      saveAccount(acc);
+      const user: User = { name: acc.name, email: acc.email, phone: acc.phone, plan: acc.plan, joinedAt: acc.joinedAt };
+      saveSession(user);
+      onSuccess(user);
+    }, 800);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center px-4" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
+      <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
+      <div className="relative bg-white rounded-3xl shadow-2xl w-full max-w-sm p-8 flex flex-col items-center">
+        <button onClick={onClose} className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 transition-colors">
+          <X size={18} />
+        </button>
+        <div className="flex items-center gap-2 mb-2">
+          <GoogleIcon />
+          <span className="text-base font-semibold text-slate-700">Sign in with Google</span>
+        </div>
+        <p className="text-xs text-slate-400 mb-6 text-center">Continue to <span className="font-semibold text-slate-600">Errortrack</span></p>
+
+        {loading ? (
+          <div className="flex flex-col items-center gap-3 py-6">
+            <svg className="animate-spin h-8 w-8 text-blue-600" viewBox="0 0 24 24" fill="none">
+              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
+              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/>
+            </svg>
+            <p className="text-sm text-slate-500">{step === "name" ? "Creating account…" : "Signing you in…"}</p>
+          </div>
+        ) : step === "email" ? (
+          <>
+            <div className="w-full mb-4">
+              <label className="text-xs font-semibold text-slate-500 block mb-1.5">Google Email</label>
+              <input
+                type="email"
+                value={email}
+                onChange={e => { setEmail(e.target.value); setEmailErr(""); }}
+                onKeyDown={e => e.key === "Enter" && handleEmailNext()}
+                className={`w-full border rounded-xl px-4 py-2.5 text-sm bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all ${emailErr ? "border-red-400" : "border-slate-200"}`}
+                placeholder="yourname@gmail.com"
+                autoFocus
+              />
+              <FieldError msg={emailErr} />
+            </div>
+            <button
+              onClick={handleEmailNext}
+              className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl py-2.5 text-sm transition-colors"
+            >
+              Next
+            </button>
+            <p className="text-xs text-slate-400 mt-4 text-center">
+              {mode === "login"
+                ? "If no account exists, one will be created for you."
+                : "We'll create your account automatically."}
+            </p>
+          </>
+        ) : (
+          <>
+            <div className="w-full mb-1">
+              <p className="text-xs text-slate-500 mb-3 text-center">No account found for <span className="font-semibold text-slate-700">{email}</span>. Tell us your name to get started.</p>
+              <label className="text-xs font-semibold text-slate-500 block mb-1.5">Your Name</label>
+              <input
+                type="text"
+                value={name}
+                onChange={e => { setName(e.target.value); setNameErr(""); }}
+                onKeyDown={e => e.key === "Enter" && handleCreate()}
+                className={`w-full border rounded-xl px-4 py-2.5 text-sm bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all ${nameErr ? "border-red-400" : "border-slate-200"}`}
+                placeholder="Rahul Gupta"
+                autoFocus
+              />
+              <FieldError msg={nameErr} />
+            </div>
+            <button
+              onClick={handleCreate}
+              className="w-full mt-4 bg-green-600 hover:bg-green-700 text-white font-semibold rounded-xl py-2.5 text-sm transition-colors"
+            >
+              Create Account &amp; Continue
+            </button>
+            <button onClick={() => setStep("email")} className="mt-2 text-xs text-slate-400 hover:text-slate-600">← Use different email</button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // ─── Shared Components ────────────────────────────────────────────────────────
 function Btn({
   children, variant = "primary", size = "md", onClick, className = "", type = "button",
@@ -545,6 +687,7 @@ function LoginPage({ onNavigate, onLogin }: { onNavigate: (p: Page) => void; onL
   const [errors, setErrors] = useState<{ email?: string; password?: string; general?: string }>({});
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [googleOpen, setGoogleOpen] = useState(false);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -575,8 +718,15 @@ function LoginPage({ onNavigate, onLogin }: { onNavigate: (p: Page) => void; onL
     }, 800);
   };
 
+  const handleGoogleSuccess = (user: User) => {
+    onLogin(user);
+    setGoogleOpen(false);
+    onNavigate("dashboard");
+  };
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-green-50 flex flex-col" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
+      {googleOpen && <GoogleSignInModal mode="login" onClose={() => setGoogleOpen(false)} onSuccess={handleGoogleSuccess} />}
       <PublicNav onNavigate={onNavigate} />
       <div className="flex-1 flex items-center justify-center px-4 py-12">
         <Card className="w-full max-w-md p-8 shadow-lg">
@@ -586,6 +736,19 @@ function LoginPage({ onNavigate, onLogin }: { onNavigate: (p: Page) => void; onL
             </div>
             <h1 className="text-2xl font-extrabold text-slate-900">Welcome back</h1>
             <p className="text-slate-500 text-sm mt-1">Log in to continue your NEET preparation</p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setGoogleOpen(true)}
+            className="w-full flex items-center justify-center gap-3 border border-slate-200 rounded-xl py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 active:bg-slate-100 transition-colors mb-4 shadow-sm"
+          >
+            <GoogleIcon /> Continue with Google
+          </button>
+          <div className="relative flex items-center gap-3 mb-5">
+            <div className="flex-1 border-t border-slate-100" />
+            <span className="text-xs text-slate-400 font-medium">or sign in with email</span>
+            <div className="flex-1 border-t border-slate-100" />
           </div>
 
           {errors.general && (
@@ -702,12 +865,16 @@ function SignupPage({ onNavigate, onLogin }: { onNavigate: (p: Page) => void; on
     }, 900);
   };
 
+  const [googleOpen, setGoogleOpen] = useState(false);
+  const handleGoogleSuccess = (user: User) => { onLogin(user); setGoogleOpen(false); onNavigate("dashboard"); };
+
   const strength = password.length === 0 ? 0 : password.length < 6 ? 1 : password.length < 8 ? 2 : /[A-Z]/.test(password) && /[0-9]/.test(password) ? 4 : 3;
   const strengthLabel = ["", "Weak", "Fair", "Good", "Strong"];
   const strengthColor = ["", "bg-red-400", "bg-amber-400", "bg-blue-400", "bg-green-500"];
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-green-50 flex flex-col" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
+      {googleOpen && <GoogleSignInModal mode="signup" onClose={() => setGoogleOpen(false)} onSuccess={handleGoogleSuccess} />}
       <PublicNav onNavigate={onNavigate} />
       <div className="flex-1 flex items-center justify-center px-4 py-12">
         <Card className="w-full max-w-md p-8 shadow-lg">
@@ -720,6 +887,19 @@ function SignupPage({ onNavigate, onLogin }: { onNavigate: (p: Page) => void; on
               <CheckCircle size={13} className="text-green-600" />
               <span className="text-xs font-semibold text-green-700">Get 3 Days Free Trial</span>
             </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setGoogleOpen(true)}
+            className="w-full flex items-center justify-center gap-3 border border-slate-200 rounded-xl py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 active:bg-slate-100 transition-colors mb-4 shadow-sm"
+          >
+            <GoogleIcon /> Sign up with Google
+          </button>
+          <div className="relative flex items-center gap-3 mb-5">
+            <div className="flex-1 border-t border-slate-100" />
+            <span className="text-xs text-slate-400 font-medium">or fill in details</span>
+            <div className="flex-1 border-t border-slate-100" />
           </div>
 
           {errors.general && (
