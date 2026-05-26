@@ -17,6 +17,66 @@ type Page =
   | "dashboard" | "practice" | "question" | "pyq"
   | "mocktest" | "analytics" | "profile" | "admin";
 
+interface User {
+  name: string;
+  email: string;
+  phone: string;
+  plan: "Free Trial" | "Standard" | "Premium";
+  joinedAt: string;
+}
+
+interface StoredAccount {
+  name: string;
+  email: string;
+  phone: string;
+  password: string;
+  plan: "Free Trial" | "Standard" | "Premium";
+  joinedAt: string;
+}
+
+// ─── Auth Utilities ───────────────────────────────────────────────────────────
+const ACCOUNTS_KEY = "neet_accounts";
+const SESSION_KEY = "neet_session";
+
+function getAccounts(): StoredAccount[] {
+  try { return JSON.parse(localStorage.getItem(ACCOUNTS_KEY) || "[]"); }
+  catch { return []; }
+}
+function saveAccount(acc: StoredAccount) {
+  const accounts = getAccounts();
+  accounts.push(acc);
+  localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
+}
+function findAccount(email: string): StoredAccount | null {
+  return getAccounts().find(a => a.email.toLowerCase() === email.toLowerCase()) ?? null;
+}
+function getSession(): User | null {
+  try { return JSON.parse(localStorage.getItem(SESSION_KEY) || "null"); }
+  catch { return null; }
+}
+function saveSession(user: User) {
+  localStorage.setItem(SESSION_KEY, JSON.stringify(user));
+}
+function clearSession() {
+  localStorage.removeItem(SESSION_KEY);
+}
+function validateEmail(email: string): string {
+  if (!email.trim()) return "Email is required";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return "Enter a valid email address";
+  return "";
+}
+function validatePassword(password: string, isSignup = false): string {
+  if (!password) return "Password is required";
+  if (isSignup && password.length < 8) return "Password must be at least 8 characters";
+  return "";
+}
+
+// ─── Field Error ──────────────────────────────────────────────────────────────
+function FieldError({ msg }: { msg?: string }) {
+  if (!msg) return null;
+  return <p className="text-xs text-red-500 mt-1 flex items-center gap-1"><XCircle size={12} />{msg}</p>;
+}
+
 // ─── Shared Components ────────────────────────────────────────────────────────
 function Btn({
   children, variant = "primary", size = "md", onClick, className = "", type = "button",
@@ -98,9 +158,16 @@ function PublicNav({ onNavigate }: { onNavigate: (p: Page) => void }) {
 }
 
 // ─── App Navbar ────────────────────────────────────────────────────────────────
-function AppNav({ current, onNavigate }: { current: Page; onNavigate: (p: Page) => void }) {
+function AppNav({ current, onNavigate, onLogout }: {
+  current: Page;
+  onNavigate: (p: Page) => void;
+  onLogout: () => void;
+}) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const user = getSession();
+  const displayName = user?.name?.split(" ")[0] ?? "User";
+  const initials = user?.name ? user.name.split(" ").map(n => n[0]).join("").slice(0, 2).toUpperCase() : "U";
   const links: { label: string; page: Page; icon: React.ReactNode }[] = [
     { label: "Dashboard", page: "dashboard", icon: <Home size={16} /> },
     { label: "Practice", page: "practice", icon: <BookOpen size={16} /> },
@@ -144,8 +211,8 @@ function AppNav({ current, onNavigate }: { current: Page; onNavigate: (p: Page) 
               onClick={() => setProfileOpen(o => !o)}
               className="flex items-center gap-2 pl-1 pr-2 py-1 rounded-xl hover:bg-slate-100 transition-colors"
             >
-              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center text-white text-sm font-bold">R</div>
-              <span className="text-sm font-semibold text-slate-700">Rahul</span>
+              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center text-white text-sm font-bold">{initials}</div>
+              <span className="text-sm font-semibold text-slate-700">{displayName}</span>
               <ChevronDown size={14} className={`text-slate-400 transition-transform ${profileOpen ? "rotate-180" : ""}`} />
             </button>
             {profileOpen && (
@@ -153,16 +220,16 @@ function AppNav({ current, onNavigate }: { current: Page; onNavigate: (p: Page) 
                 <div className="fixed inset-0 z-40" onClick={() => setProfileOpen(false)} />
                 <div className="absolute right-0 top-full mt-2 w-56 bg-white rounded-2xl shadow-xl border border-slate-100 z-50 overflow-hidden">
                   <div className="px-4 py-3 border-b border-slate-100 flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-full bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center text-white font-bold text-sm shrink-0">R</div>
+                    <div className="w-9 h-9 rounded-full bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center text-white font-bold text-sm shrink-0">{initials}</div>
                     <div className="min-w-0">
-                      <p className="text-sm font-bold text-slate-900 truncate">Rahul Gupta</p>
-                      <p className="text-xs text-slate-400 truncate">rahul.gupta@gmail.com</p>
+                      <p className="text-sm font-bold text-slate-900 truncate">{user?.name ?? "User"}</p>
+                      <p className="text-xs text-slate-400 truncate">{user?.email ?? ""}</p>
                     </div>
                   </div>
                   <div className="px-4 py-2 border-b border-slate-100">
                     <div className="flex items-center justify-between">
                       <span className="text-xs text-slate-500">Current Plan</span>
-                      <Badge color="blue">Standard</Badge>
+                      <Badge color={user?.plan === "Premium" ? "green" : "blue"}>{user?.plan ?? "Free Trial"}</Badge>
                     </div>
                   </div>
                   <div className="py-1.5">
@@ -185,7 +252,7 @@ function AppNav({ current, onNavigate }: { current: Page; onNavigate: (p: Page) 
                   </div>
                   <div className="border-t border-slate-100 py-1.5">
                     <button
-                      onClick={() => { onNavigate("home"); setProfileOpen(false); }}
+                      onClick={() => { onLogout(); setProfileOpen(false); onNavigate("home"); }}
                       className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-red-500 hover:bg-red-50 transition-colors"
                     >
                       <LogOut size={14} /> Logout
@@ -203,10 +270,10 @@ function AppNav({ current, onNavigate }: { current: Page; onNavigate: (p: Page) 
       {mobileOpen && (
         <div className="lg:hidden border-t border-slate-100 bg-white px-4 py-3 flex flex-col gap-1">
           <div className="flex items-center gap-3 px-3 py-3 mb-1 bg-slate-50 rounded-xl">
-            <div className="w-9 h-9 rounded-full bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center text-white font-bold text-sm">R</div>
+            <div className="w-9 h-9 rounded-full bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center text-white font-bold text-sm">{initials}</div>
             <div>
-              <p className="text-sm font-bold text-slate-900">Rahul Gupta</p>
-              <p className="text-xs text-slate-400">Standard Plan</p>
+              <p className="text-sm font-bold text-slate-900">{user?.name ?? "User"}</p>
+              <p className="text-xs text-slate-400">{user?.plan ?? "Free Trial"} Plan</p>
             </div>
           </div>
           {links.map(l => (
@@ -227,7 +294,7 @@ function AppNav({ current, onNavigate }: { current: Page; onNavigate: (p: Page) 
             <Settings size={16} /> Admin Panel
           </button>
           <div className="border-t border-slate-100 mt-1 pt-1">
-            <button onClick={() => { onNavigate("home"); setMobileOpen(false); }} className="flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm font-medium text-red-500 hover:bg-red-50 w-full">
+            <button onClick={() => { onLogout(); setMobileOpen(false); onNavigate("home"); }} className="flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm font-medium text-red-500 hover:bg-red-50 w-full">
               <LogOut size={15} /> Logout
             </button>
           </div>
@@ -471,8 +538,43 @@ function PricingPage({ onNavigate }: { onNavigate: (p: Page) => void }) {
 // ═══════════════════════════════════════════════════════════════════════════════
 // PAGE 3 — LOGIN
 // ═══════════════════════════════════════════════════════════════════════════════
-function LoginPage({ onNavigate }: { onNavigate: (p: Page) => void }) {
+function LoginPage({ onNavigate, onLogin }: { onNavigate: (p: Page) => void; onLogin: (u: User) => void }) {
   const [show, setShow] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [errors, setErrors] = useState<{ email?: string; password?: string; general?: string }>({});
+  const [loading, setLoading] = useState(false);
+  const [success, setSuccess] = useState(false);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const errs: typeof errors = {};
+    const emailErr = validateEmail(email);
+    if (emailErr) errs.email = emailErr;
+    if (!password) errs.password = "Password is required";
+    if (Object.keys(errs).length) { setErrors(errs); return; }
+    setErrors({});
+    setLoading(true);
+    setTimeout(() => {
+      const account = findAccount(email);
+      if (!account) {
+        setErrors({ general: "No account found with this email. Please sign up." });
+        setLoading(false);
+        return;
+      }
+      if (account.password !== password) {
+        setErrors({ general: "Incorrect password. Please try again." });
+        setLoading(false);
+        return;
+      }
+      const user: User = { name: account.name, email: account.email, phone: account.phone, plan: account.plan, joinedAt: account.joinedAt };
+      saveSession(user);
+      onLogin(user);
+      setSuccess(true);
+      setTimeout(() => onNavigate("dashboard"), 600);
+    }, 800);
+  };
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-green-50 flex flex-col" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
       <PublicNav onNavigate={onNavigate} />
@@ -485,34 +587,63 @@ function LoginPage({ onNavigate }: { onNavigate: (p: Page) => void }) {
             <h1 className="text-2xl font-extrabold text-slate-900">Welcome back</h1>
             <p className="text-slate-500 text-sm mt-1">Log in to continue your NEET preparation</p>
           </div>
-          <button className="w-full flex items-center justify-center gap-3 border border-slate-200 rounded-xl py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors mb-4">
-            <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#4285F4" d="M44.5 20H24v8.5h11.8C34.7 33.9 30.1 37 24 37c-7.2 0-13-5.8-13-13s5.8-13 13-13c3.1 0 5.9 1.1 8.1 2.9l6.4-6.4C34.6 4.1 29.6 2 24 2 11.8 2 2 11.8 2 24s9.8 22 22 22c11 0 21-8 21-22 0-1.3-.2-2.7-.5-4z"/></svg>
-            Continue with Google
-          </button>
-          <div className="relative flex items-center gap-3 my-4">
-            <div className="flex-1 border-t border-slate-100" />
-            <span className="text-xs text-slate-400 font-medium">or</span>
-            <div className="flex-1 border-t border-slate-100" />
-          </div>
-          <div className="flex flex-col gap-4">
-            <div>
-              <label className="text-sm font-semibold text-slate-700 block mb-1.5">Email</label>
-              <input className="w-full border border-slate-200 rounded-xl px-4 py-2.5 text-sm bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all" placeholder="you@example.com" />
+
+          {errors.general && (
+            <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 flex items-center gap-2 text-sm text-red-600">
+              <XCircle size={15} className="shrink-0" />{errors.general}
             </div>
-            <div>
-              <label className="text-sm font-semibold text-slate-700 block mb-1.5">Password</label>
-              <div className="relative">
-                <input type={show ? "text" : "password"} className="w-full border border-slate-200 rounded-xl px-4 py-2.5 text-sm bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all pr-10" placeholder="••••••••" />
-                <button type="button" onClick={() => setShow(!show)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
-                  {show ? <EyeOff size={16} /> : <Eye size={16} />}
-                </button>
+          )}
+          {success && (
+            <div className="mb-4 p-3 rounded-xl bg-green-50 border border-green-200 flex items-center gap-2 text-sm text-green-700">
+              <CheckCircle size={15} className="shrink-0" />Login successful! Redirecting…
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} noValidate>
+            <div className="flex flex-col gap-4">
+              <div>
+                <label className="text-sm font-semibold text-slate-700 block mb-1.5">Email</label>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={e => { setEmail(e.target.value); setErrors(v => ({ ...v, email: undefined, general: undefined })); }}
+                  className={`w-full border rounded-xl px-4 py-2.5 text-sm bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all ${errors.email ? "border-red-400 focus:ring-red-400" : "border-slate-200 focus:border-blue-500"}`}
+                  placeholder="you@example.com"
+                  autoComplete="email"
+                />
+                <FieldError msg={errors.email} />
+              </div>
+              <div>
+                <label className="text-sm font-semibold text-slate-700 block mb-1.5">Password</label>
+                <div className="relative">
+                  <input
+                    type={show ? "text" : "password"}
+                    value={password}
+                    onChange={e => { setPassword(e.target.value); setErrors(v => ({ ...v, password: undefined, general: undefined })); }}
+                    className={`w-full border rounded-xl px-4 py-2.5 text-sm bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all pr-10 ${errors.password ? "border-red-400 focus:ring-red-400" : "border-slate-200 focus:border-blue-500"}`}
+                    placeholder="••••••••"
+                    autoComplete="current-password"
+                  />
+                  <button type="button" onClick={() => setShow(!show)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                    {show ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
+                <FieldError msg={errors.password} />
               </div>
             </div>
-          </div>
-          <div className="text-right mt-2 mb-5">
-            <button className="text-xs text-blue-600 font-semibold hover:underline">Forgot Password?</button>
-          </div>
-          <Btn type="submit" className="w-full" size="lg" onClick={() => onNavigate("dashboard")}>Login</Btn>
+            <div className="text-right mt-2 mb-5">
+              <button type="button" className="text-xs text-blue-600 font-semibold hover:underline">Forgot Password?</button>
+            </div>
+            <Btn type="submit" className="w-full" size="lg">
+              {loading ? (
+                <span className="flex items-center gap-2">
+                  <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg>
+                  Logging in…
+                </span>
+              ) : "Login"}
+            </Btn>
+          </form>
+
           <p className="text-center text-sm text-slate-500 mt-5">
             Don't have an account?{" "}
             <button onClick={() => onNavigate("signup")} className="text-blue-600 font-semibold hover:underline">Create Account</button>
@@ -526,8 +657,55 @@ function LoginPage({ onNavigate }: { onNavigate: (p: Page) => void }) {
 // ═══════════════════════════════════════════════════════════════════════════════
 // PAGE 4 — SIGNUP
 // ═══════════════════════════════════════════════════════════════════════════════
-function SignupPage({ onNavigate }: { onNavigate: (p: Page) => void }) {
+function SignupPage({ onNavigate, onLogin }: { onNavigate: (p: Page) => void; onLogin: (u: User) => void }) {
   const [show, setShow] = useState(false);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [password, setPassword] = useState("");
+  const [errors, setErrors] = useState<{ name?: string; email?: string; phone?: string; password?: string; general?: string }>({});
+  const [loading, setLoading] = useState(false);
+  const [success, setSuccess] = useState(false);
+
+  const clearErr = (field: keyof typeof errors) => setErrors(v => ({ ...v, [field]: undefined, general: undefined }));
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const errs: typeof errors = {};
+    if (!name.trim()) errs.name = "Full name is required";
+    const emailErr = validateEmail(email);
+    if (emailErr) errs.email = emailErr;
+    if (phone.trim() && !/^[0-9+\s\-]{10,15}$/.test(phone.replace(/\s/g, ""))) errs.phone = "Enter a valid mobile number";
+    const passErr = validatePassword(password, true);
+    if (passErr) errs.password = passErr;
+    if (Object.keys(errs).length) { setErrors(errs); return; }
+    setErrors({});
+    setLoading(true);
+    setTimeout(() => {
+      if (findAccount(email)) {
+        setErrors({ general: "An account with this email already exists. Please log in." });
+        setLoading(false);
+        return;
+      }
+      const acc: StoredAccount = {
+        name: name.trim(), email, phone,
+        password,
+        plan: "Free Trial",
+        joinedAt: new Date().toLocaleDateString("en-IN", { month: "short", year: "numeric" }),
+      };
+      saveAccount(acc);
+      const user: User = { name: acc.name, email: acc.email, phone: acc.phone, plan: acc.plan, joinedAt: acc.joinedAt };
+      saveSession(user);
+      onLogin(user);
+      setSuccess(true);
+      setTimeout(() => onNavigate("dashboard"), 700);
+    }, 900);
+  };
+
+  const strength = password.length === 0 ? 0 : password.length < 6 ? 1 : password.length < 8 ? 2 : /[A-Z]/.test(password) && /[0-9]/.test(password) ? 4 : 3;
+  const strengthLabel = ["", "Weak", "Fair", "Good", "Strong"];
+  const strengthColor = ["", "bg-red-400", "bg-amber-400", "bg-blue-400", "bg-green-500"];
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-green-50 flex flex-col" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
       <PublicNav onNavigate={onNavigate} />
@@ -543,31 +721,103 @@ function SignupPage({ onNavigate }: { onNavigate: (p: Page) => void }) {
               <span className="text-xs font-semibold text-green-700">Get 3 Days Free Trial</span>
             </div>
           </div>
-          <div className="flex flex-col gap-4">
-            {[
-              { label: "Full Name", placeholder: "Rahul Gupta", type: "text" },
-              { label: "Email", placeholder: "you@example.com", type: "email" },
-              { label: "Mobile Number", placeholder: "+91 98765 43210", type: "tel" },
-            ].map(f => (
-              <div key={f.label}>
-                <label className="text-sm font-semibold text-slate-700 block mb-1.5">{f.label}</label>
-                <input type={f.type} className="w-full border border-slate-200 rounded-xl px-4 py-2.5 text-sm bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all" placeholder={f.placeholder} />
+
+          {errors.general && (
+            <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 flex items-center gap-2 text-sm text-red-600">
+              <XCircle size={15} className="shrink-0" />{errors.general}
+            </div>
+          )}
+          {success && (
+            <div className="mb-4 p-3 rounded-xl bg-green-50 border border-green-200 flex items-center gap-2 text-sm text-green-700">
+              <CheckCircle size={15} className="shrink-0" />Account created! Redirecting to dashboard…
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} noValidate>
+            <div className="flex flex-col gap-4">
+              <div>
+                <label className="text-sm font-semibold text-slate-700 block mb-1.5">Full Name</label>
+                <input
+                  type="text"
+                  value={name}
+                  onChange={e => { setName(e.target.value); clearErr("name"); }}
+                  className={`w-full border rounded-xl px-4 py-2.5 text-sm bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all ${errors.name ? "border-red-400" : "border-slate-200 focus:border-blue-500"}`}
+                  placeholder="Rahul Gupta"
+                  autoComplete="name"
+                />
+                <FieldError msg={errors.name} />
               </div>
-            ))}
-            <div>
-              <label className="text-sm font-semibold text-slate-700 block mb-1.5">Password</label>
-              <div className="relative">
-                <input type={show ? "text" : "password"} className="w-full border border-slate-200 rounded-xl px-4 py-2.5 text-sm bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all pr-10" placeholder="Min. 8 characters" />
-                <button type="button" onClick={() => setShow(!show)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
-                  {show ? <EyeOff size={16} /> : <Eye size={16} />}
-                </button>
+              <div>
+                <label className="text-sm font-semibold text-slate-700 block mb-1.5">Email</label>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={e => { setEmail(e.target.value); clearErr("email"); }}
+                  className={`w-full border rounded-xl px-4 py-2.5 text-sm bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all ${errors.email ? "border-red-400" : "border-slate-200 focus:border-blue-500"}`}
+                  placeholder="you@example.com"
+                  autoComplete="email"
+                />
+                <FieldError msg={errors.email} />
+              </div>
+              <div>
+                <label className="text-sm font-semibold text-slate-700 block mb-1.5">
+                  Mobile Number <span className="text-slate-400 font-normal">(optional)</span>
+                </label>
+                <input
+                  type="tel"
+                  value={phone}
+                  onChange={e => { setPhone(e.target.value); clearErr("phone"); }}
+                  className={`w-full border rounded-xl px-4 py-2.5 text-sm bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all ${errors.phone ? "border-red-400" : "border-slate-200 focus:border-blue-500"}`}
+                  placeholder="+91 98765 43210"
+                  autoComplete="tel"
+                />
+                <FieldError msg={errors.phone} />
+              </div>
+              <div>
+                <label className="text-sm font-semibold text-slate-700 block mb-1.5">Password</label>
+                <div className="relative">
+                  <input
+                    type={show ? "text" : "password"}
+                    value={password}
+                    onChange={e => { setPassword(e.target.value); clearErr("password"); }}
+                    className={`w-full border rounded-xl px-4 py-2.5 text-sm bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all pr-10 ${errors.password ? "border-red-400" : "border-slate-200 focus:border-blue-500"}`}
+                    placeholder="Min. 8 characters"
+                    autoComplete="new-password"
+                  />
+                  <button type="button" onClick={() => setShow(!show)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                    {show ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
+                {password.length > 0 && (
+                  <div className="mt-2">
+                    <div className="flex gap-1 mb-1">
+                      {[1, 2, 3, 4].map(i => (
+                        <div key={i} className={`h-1 flex-1 rounded-full transition-all ${i <= strength ? strengthColor[strength] : "bg-slate-200"}`} />
+                      ))}
+                    </div>
+                    <p className={`text-xs font-semibold ${strength <= 1 ? "text-red-500" : strength === 2 ? "text-amber-500" : strength === 3 ? "text-blue-500" : "text-green-600"}`}>
+                      {strengthLabel[strength]}
+                    </p>
+                  </div>
+                )}
+                <FieldError msg={errors.password} />
               </div>
             </div>
-          </div>
-          <p className="text-xs text-slate-400 mt-3">By creating an account you agree to our <a href="#" className="text-blue-600 hover:underline">Terms</a> and <a href="#" className="text-blue-600 hover:underline">Privacy Policy</a>.</p>
-          <Btn variant="green" className="w-full mt-5" size="lg" onClick={() => onNavigate("dashboard")}>
-            Create Account — Free for 3 Days
-          </Btn>
+            <p className="text-xs text-slate-400 mt-3">
+              By creating an account you agree to our{" "}
+              <a href="#" className="text-blue-600 hover:underline">Terms</a> and{" "}
+              <a href="#" className="text-blue-600 hover:underline">Privacy Policy</a>.
+            </p>
+            <Btn variant="green" type="submit" className="w-full mt-5" size="lg">
+              {loading ? (
+                <span className="flex items-center gap-2">
+                  <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg>
+                  Creating account…
+                </span>
+              ) : "Create Account — Free for 3 Days"}
+            </Btn>
+          </form>
+
           <p className="text-center text-sm text-slate-500 mt-4">
             Already have an account?{" "}
             <button onClick={() => onNavigate("login")} className="text-blue-600 font-semibold hover:underline">Login</button>
@@ -581,7 +831,7 @@ function SignupPage({ onNavigate }: { onNavigate: (p: Page) => void }) {
 // ═══════════════════════════════════════════════════════════════════════════════
 // PAGE 5 — DASHBOARD
 // ═══════════════════════════════════════════════════════════════════════════════
-function DashboardPage({ onNavigate }: { onNavigate: (p: Page) => void }) {
+function DashboardPage({ onNavigate, user, onLogout }: { onNavigate: (p: Page) => void; user: User | null; onLogout: () => void }) {
   const cards = [
     { icon: <FileText size={20} className="text-blue-600" />, label: "Questions Solved", val: "1,248", sub: "+48 today", bg: "bg-blue-50" },
     { icon: <Target size={20} className="text-green-600" />, label: "Accuracy", val: "72.4%", sub: "+3.1% this week", bg: "bg-green-50" },
@@ -597,11 +847,11 @@ function DashboardPage({ onNavigate }: { onNavigate: (p: Page) => void }) {
   const subjectColors: Record<string, "blue" | "amber" | "green"> = { Physics: "blue", Chemistry: "amber", Biology: "green" };
   return (
     <div className="min-h-screen bg-slate-50" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-      <AppNav current="dashboard" onNavigate={onNavigate} />
+      <AppNav current="dashboard" onNavigate={onNavigate} onLogout={onLogout} />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-7 gap-4">
           <div>
-            <h1 className="text-2xl font-extrabold text-slate-900">Good morning, Rahul</h1>
+            <h1 className="text-2xl font-extrabold text-slate-900">Good morning, {user?.name?.split(" ")[0] ?? "there"} 👋</h1>
             <p className="text-slate-500 text-sm mt-0.5">NEET 2026 — 147 days remaining</p>
           </div>
           <div className="flex gap-3">
@@ -671,7 +921,7 @@ function DashboardPage({ onNavigate }: { onNavigate: (p: Page) => void }) {
 // ═══════════════════════════════════════════════════════════════════════════════
 // PAGE 6 — PRACTICE
 // ═══════════════════════════════════════════════════════════════════════════════
-function PracticePage({ onNavigate }: { onNavigate: (p: Page) => void }) {
+function PracticePage({ onNavigate, onLogout }: { onNavigate: (p: Page) => void; onLogout: () => void }) {
   const [subject, setSubject] = useState("Physics");
   const subjects = ["Physics", "Chemistry", "Botany", "Zoology"];
   const chapters: Record<string, { name: string; total: number; done: number }[]> = {
@@ -705,7 +955,7 @@ function PracticePage({ onNavigate }: { onNavigate: (p: Page) => void }) {
   };
   return (
     <div className="min-h-screen bg-slate-50" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-      <AppNav current="practice" onNavigate={onNavigate} />
+      <AppNav current="practice" onNavigate={onNavigate} onLogout={onLogout} />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 flex gap-6">
         <div className="w-48 shrink-0 hidden md:block">
           <p className="text-xs font-semibold text-slate-400 uppercase tracking-widest mb-3 px-3">Subjects</p>
@@ -764,7 +1014,7 @@ function PracticePage({ onNavigate }: { onNavigate: (p: Page) => void }) {
 // ═══════════════════════════════════════════════════════════════════════════════
 // PAGE 7 — QUESTION
 // ═══════════════════════════════════════════════════════════════════════════════
-function QuestionPage({ onNavigate }: { onNavigate: (p: Page) => void }) {
+function QuestionPage({ onNavigate, onLogout }: { onNavigate: (p: Page) => void; onLogout: () => void }) {
   const [selected, setSelected] = useState<number | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [current, setCurrent] = useState(1);
@@ -780,7 +1030,7 @@ function QuestionPage({ onNavigate }: { onNavigate: (p: Page) => void }) {
   const handleNext = () => { setSelected(null); setSubmitted(false); setCurrent(c => Math.min(c + 1, total)); };
   return (
     <div className="min-h-screen bg-slate-50" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-      <AppNav current="practice" onNavigate={onNavigate} />
+      <AppNav current="practice" onNavigate={onNavigate} onLogout={onLogout} />
       <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8">
         <div className="flex items-center justify-between mb-4">
           <div>
@@ -857,7 +1107,7 @@ function QuestionPage({ onNavigate }: { onNavigate: (p: Page) => void }) {
 // ═══════════════════════════════════════════════════════════════════════════════
 // PAGE 8 — PYQ
 // ═══════════════════════════════════════════════════════════════════════════════
-function PYQPage({ onNavigate }: { onNavigate: (p: Page) => void }) {
+function PYQPage({ onNavigate, onLogout }: { onNavigate: (p: Page) => void; onLogout: () => void }) {
   const [year, setYear] = useState("All");
   const [subj, setSubj] = useState("All");
   const years = ["All", "2025", "2024", "2023", "2022", "2021", "2020", "2019"];
@@ -879,7 +1129,7 @@ function PYQPage({ onNavigate }: { onNavigate: (p: Page) => void }) {
   const diffColor: Record<string, "green" | "amber" | "red"> = { Easy: "green", Medium: "amber", Hard: "red" };
   return (
     <div className="min-h-screen bg-slate-50" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-      <AppNav current="pyq" onNavigate={onNavigate} />
+      <AppNav current="pyq" onNavigate={onNavigate} onLogout={onLogout} />
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8">
         <div className="mb-7">
           <h1 className="text-2xl font-extrabold text-slate-900">Previous Year Questions</h1>
@@ -942,7 +1192,7 @@ function PYQPage({ onNavigate }: { onNavigate: (p: Page) => void }) {
 // ═══════════════════════════════════════════════════════════════════════════════
 // PAGE 9 — MOCK TEST
 // ═══════════════════════════════════════════════════════════════════════════════
-function MockTestPage({ onNavigate }: { onNavigate: (p: Page) => void }) {
+function MockTestPage({ onNavigate, onLogout }: { onNavigate: (p: Page) => void; onLogout: () => void }) {
   const tests = [
     { name: "Full Syllabus Test — 01", type: "Full", q: 180, duration: "3h 20m", marks: 720, color: "border-blue-300 bg-blue-50", badge: "blue" as const, recommended: true },
     { name: "Full Syllabus Test — 02", type: "Full", q: 180, duration: "3h 20m", marks: 720, color: "border-blue-200 bg-white", badge: "blue" as const },
@@ -955,7 +1205,7 @@ function MockTestPage({ onNavigate }: { onNavigate: (p: Page) => void }) {
   ];
   return (
     <div className="min-h-screen bg-slate-50" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-      <AppNav current="mocktest" onNavigate={onNavigate} />
+      <AppNav current="mocktest" onNavigate={onNavigate} onLogout={onLogout} />
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8">
         <div className="mb-7">
           <h1 className="text-2xl font-extrabold text-slate-900">Mock Tests</h1>
@@ -995,7 +1245,7 @@ function MockTestPage({ onNavigate }: { onNavigate: (p: Page) => void }) {
 // ═══════════════════════════════════════════════════════════════════════════════
 // PAGE 10 — ANALYTICS
 // ═══════════════════════════════════════════════════════════════════════════════
-function AnalyticsPage({ onNavigate }: { onNavigate: (p: Page) => void }) {
+function AnalyticsPage({ onNavigate, onLogout }: { onNavigate: (p: Page) => void; onLogout: () => void }) {
   const weekly = [
     { day: "Mon", questions: 45, accuracy: 68 },
     { day: "Tue", questions: 62, accuracy: 71 },
@@ -1027,7 +1277,7 @@ function AnalyticsPage({ onNavigate }: { onNavigate: (p: Page) => void }) {
   ];
   return (
     <div className="min-h-screen bg-slate-50" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-      <AppNav current="analytics" onNavigate={onNavigate} />
+      <AppNav current="analytics" onNavigate={onNavigate} onLogout={onLogout} />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
         <div className="mb-7">
           <h1 className="text-2xl font-extrabold text-slate-900">Performance Analytics</h1>
@@ -1121,40 +1371,47 @@ function AnalyticsPage({ onNavigate }: { onNavigate: (p: Page) => void }) {
 // ═══════════════════════════════════════════════════════════════════════════════
 // PAGE 11 — PROFILE
 // ═══════════════════════════════════════════════════════════════════════════════
-function ProfilePage({ onNavigate }: { onNavigate: (p: Page) => void }) {
+function ProfilePage({ onNavigate, user, onLogout }: { onNavigate: (p: Page) => void; user: User | null; onLogout: () => void }) {
   const [editing, setEditing] = useState(false);
+  const [editName, setEditName] = useState(user?.name ?? "");
+  const [editPhone, setEditPhone] = useState(user?.phone ?? "");
+  const initials = user?.name ? user.name.split(" ").map(n => n[0]).join("").slice(0, 2).toUpperCase() : "U";
+  const planColors: Record<string, "blue" | "green" | "amber"> = { "Free Trial": "amber", "Standard": "blue", "Premium": "green" };
+
   return (
     <div className="min-h-screen bg-slate-50" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-      <AppNav current={"profile" as Page} onNavigate={onNavigate} />
+      <AppNav current={"profile" as Page} onNavigate={onNavigate} onLogout={onLogout} />
       <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8">
         <h1 className="text-2xl font-extrabold text-slate-900 mb-6">My Profile</h1>
         <Card className="p-6 mb-5">
           <div className="flex flex-col sm:flex-row sm:items-center gap-5">
             <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center text-white text-3xl font-extrabold shrink-0">
-              R
+              {initials}
             </div>
             <div className="flex-1">
               {editing ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {[
-                    { label: "Full Name", val: "Rahul Gupta" },
-                    { label: "Email", val: "rahul.gupta@gmail.com" },
-                    { label: "Mobile", val: "+91 98765 43210" },
-                  ].map(f => (
-                    <div key={f.label}>
-                      <label className="text-xs font-semibold text-slate-500 block mb-1">{f.label}</label>
-                      <input defaultValue={f.val} className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
-                    </div>
-                  ))}
+                  <div>
+                    <label className="text-xs font-semibold text-slate-500 block mb-1">Full Name</label>
+                    <input value={editName} onChange={e => setEditName(e.target.value)} className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-slate-500 block mb-1">Email</label>
+                    <input value={user?.email ?? ""} readOnly className="w-full border border-slate-100 rounded-xl px-3 py-2 text-sm bg-slate-100 text-slate-400 cursor-not-allowed" />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-slate-500 block mb-1">Mobile</label>
+                    <input value={editPhone} onChange={e => setEditPhone(e.target.value)} className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                  </div>
                 </div>
               ) : (
                 <>
-                  <h2 className="text-xl font-extrabold text-slate-900">Rahul Gupta</h2>
-                  <p className="text-slate-500 text-sm">rahul.gupta@gmail.com</p>
-                  <p className="text-slate-500 text-sm">+91 98765 43210</p>
+                  <h2 className="text-xl font-extrabold text-slate-900">{user?.name ?? "User"}</h2>
+                  <p className="text-slate-500 text-sm">{user?.email ?? "—"}</p>
+                  {user?.phone && <p className="text-slate-500 text-sm">{user.phone}</p>}
                   <div className="flex items-center gap-2 mt-2">
-                    <Badge color="blue">Standard Plan</Badge>
-                    <span className="text-xs text-slate-400">Expires Dec 31, 2025</span>
+                    <Badge color={planColors[user?.plan ?? "Free Trial"] ?? "blue"}>{user?.plan ?? "Free Trial"}</Badge>
+                    <span className="text-xs text-slate-400">Member since {user?.joinedAt ?? "—"}</span>
                   </div>
                 </>
               )}
@@ -1170,16 +1427,16 @@ function ProfilePage({ onNavigate }: { onNavigate: (p: Page) => void }) {
         <Card className="p-6 mb-5">
           <div className="flex items-center justify-between mb-4">
             <h2 className="font-bold text-slate-900">Current Plan</h2>
-            <Badge color="blue">Standard</Badge>
+            <Badge color={planColors[user?.plan ?? "Free Trial"] ?? "blue"}>{user?.plan ?? "Free Trial"}</Badge>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-5">
             {[
-              { label: "Plan", val: "Standard" },
-              { label: "Billing", val: "Monthly" },
-              { label: "Next Renewal", val: "Dec 31, 2025" },
+              { label: "Plan", val: user?.plan ?? "Free Trial" },
+              { label: "Billing", val: user?.plan === "Free Trial" ? "Trial" : "Monthly" },
+              { label: "Member Since", val: user?.joinedAt ?? "—" },
               { label: "MCQ Access", val: "Unlimited" },
-              { label: "Mock Tests", val: "3/month" },
-              { label: "Analytics", val: "Basic" },
+              { label: "Mock Tests", val: user?.plan === "Free Trial" ? "1/month" : user?.plan === "Standard" ? "3/month" : "Unlimited" },
+              { label: "Analytics", val: user?.plan === "Premium" ? "Advanced" : "Basic" },
             ].map(f => (
               <div key={f.label} className="bg-slate-50 rounded-xl p-3">
                 <p className="text-xs text-slate-400 mb-0.5">{f.label}</p>
@@ -1218,7 +1475,7 @@ function ProfilePage({ onNavigate }: { onNavigate: (p: Page) => void }) {
 // ═══════════════════════════════════════════════════════════════════════════════
 // PAGE 12 — ADMIN
 // ═══════════════════════════════════════════════════════════════════════════════
-function AdminPage({ onNavigate }: { onNavigate: (p: Page) => void }) {
+function AdminPage({ onNavigate, onLogout }: { onNavigate: (p: Page) => void; onLogout: () => void }) {
   const [activeTab, setActiveTab] = useState<"overview" | "questions" | "users">("overview");
   const users = [
     { name: "Priya Sharma", email: "priya@gmail.com", plan: "Premium", status: "Active", joined: "Nov 2025" },
@@ -1239,7 +1496,7 @@ function AdminPage({ onNavigate }: { onNavigate: (p: Page) => void }) {
   const planBadgeColor: Record<string, "green" | "blue" | "amber"> = { Premium: "green", Standard: "blue", Trial: "amber" };
   return (
     <div className="min-h-screen bg-slate-50" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-      <AppNav current="dashboard" onNavigate={onNavigate} />
+      <AppNav current="dashboard" onNavigate={onNavigate} onLogout={onLogout} />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
         <div className="flex items-center justify-between mb-7">
           <div>
@@ -1407,22 +1664,30 @@ function AdminPage({ onNavigate }: { onNavigate: (p: Page) => void }) {
 // ═══════════════════════════════════════════════════════════════════════════════
 export default function App() {
   const [page, setPage] = useState<Page>("home");
+  const [user, setUser] = useState<User | null>(() => getSession());
+
   const nav = (p: Page) => { setPage(p); window.scrollTo({ top: 0, behavior: "smooth" }); };
+
+  const handleLogin = (u: User) => setUser(u);
+  const handleLogout = () => { clearSession(); setUser(null); };
+
+  const authProps = { onLogout: handleLogout };
+  const dashProps = { ...authProps, user };
 
   return (
     <div style={{ fontFamily: "'Plus Jakarta Sans', Inter, sans-serif" }}>
       {page === "home" && <HomePage onNavigate={nav} />}
       {page === "pricing" && <PricingPage onNavigate={nav} />}
-      {page === "login" && <LoginPage onNavigate={nav} />}
-      {page === "signup" && <SignupPage onNavigate={nav} />}
-      {page === "dashboard" && <DashboardPage onNavigate={nav} />}
-      {page === "practice" && <PracticePage onNavigate={nav} />}
-      {page === "question" && <QuestionPage onNavigate={nav} />}
-      {page === "pyq" && <PYQPage onNavigate={nav} />}
-      {page === "mocktest" && <MockTestPage onNavigate={nav} />}
-      {page === "analytics" && <AnalyticsPage onNavigate={nav} />}
-      {page === "profile" && <ProfilePage onNavigate={nav} />}
-      {page === "admin" && <AdminPage onNavigate={nav} />}
+      {page === "login" && <LoginPage onNavigate={nav} onLogin={handleLogin} />}
+      {page === "signup" && <SignupPage onNavigate={nav} onLogin={handleLogin} />}
+      {page === "dashboard" && <DashboardPage onNavigate={nav} {...dashProps} />}
+      {page === "practice" && <PracticePage onNavigate={nav} {...authProps} />}
+      {page === "question" && <QuestionPage onNavigate={nav} {...authProps} />}
+      {page === "pyq" && <PYQPage onNavigate={nav} {...authProps} />}
+      {page === "mocktest" && <MockTestPage onNavigate={nav} {...authProps} />}
+      {page === "analytics" && <AnalyticsPage onNavigate={nav} {...authProps} />}
+      {page === "profile" && <ProfilePage onNavigate={nav} {...dashProps} />}
+      {page === "admin" && <AdminPage onNavigate={nav} {...authProps} />}
     </div>
   );
 }
