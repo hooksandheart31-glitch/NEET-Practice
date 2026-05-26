@@ -30,3 +30,9 @@ externalPort = 80
 [[ports]]
 localPort = 19168
 externalPort = 3000
+
+[userenv]
+
+[userenv.shared]
+VITE_SUPABASE_URL = "https://cuzcjstrygztsdjwcbxj.supabase.co"
+VITE_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN1emNqc3RyeWd6dHNkandjYnhqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc5NzA5NzIsImV4cCI6MjA5MzU0Njk3Mn0.B2sCHUFcFyHi0tfGXa3-kPS8YfFwo_0Kkkn-qOKQ8Gk"

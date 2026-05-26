@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   BookOpen, BarChart2, ClipboardList, Home, LogOut, Menu, X,
   CheckCircle, XCircle, ChevronRight, ArrowRight, Star, Upload,
@@ -10,6 +10,8 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   LineChart, Line, Legend
 } from "recharts";
+import { supabase } from "./supabase";
+import type { Session } from "@supabase/supabase-js";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type Page =
@@ -25,41 +27,15 @@ interface User {
   joinedAt: string;
 }
 
-interface StoredAccount {
-  name: string;
-  email: string;
-  phone: string;
-  password: string;
-  plan: "Free Trial" | "Standard" | "Premium";
-  joinedAt: string;
-}
-
 // ─── Auth Utilities ───────────────────────────────────────────────────────────
-const ACCOUNTS_KEY = "neet_accounts";
-const SESSION_KEY = "neet_session";
+function userFromSession(session: Session): User {
+  const meta = session.user.user_metadata ?? {};
+  const email = session.user.email ?? "";
+  const name = (meta.full_name ?? meta.name ?? email.split("@")[0]) as string;
+  const joinedAt = new Date(session.user.created_at).toLocaleDateString("en-IN", { month: "short", year: "numeric" });
+  return { name, email, phone: meta.phone ?? "", plan: "Free Trial", joinedAt };
+}
 
-function getAccounts(): StoredAccount[] {
-  try { return JSON.parse(localStorage.getItem(ACCOUNTS_KEY) || "[]"); }
-  catch { return []; }
-}
-function saveAccount(acc: StoredAccount) {
-  const accounts = getAccounts();
-  accounts.push(acc);
-  localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
-}
-function findAccount(email: string): StoredAccount | null {
-  return getAccounts().find(a => a.email.toLowerCase() === email.toLowerCase()) ?? null;
-}
-function getSession(): User | null {
-  try { return JSON.parse(localStorage.getItem(SESSION_KEY) || "null"); }
-  catch { return null; }
-}
-function saveSession(user: User) {
-  localStorage.setItem(SESSION_KEY, JSON.stringify(user));
-}
-function clearSession() {
-  localStorage.removeItem(SESSION_KEY);
-}
 function validateEmail(email: string): string {
   if (!email.trim()) return "Email is required";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return "Enter a valid email address";
@@ -70,6 +46,9 @@ function validatePassword(password: string, isSignup = false): string {
   if (isSignup && password.length < 8) return "Password must be at least 8 characters";
   return "";
 }
+
+// ─── App-level redirect URL ───────────────────────────────────────────────────
+const SITE_URL = window.location.origin;
 
 // ─── Field Error ──────────────────────────────────────────────────────────────
 function FieldError({ msg }: { msg?: string }) {
@@ -89,133 +68,13 @@ function GoogleIcon() {
   );
 }
 
-// ─── Google Sign-In Modal ─────────────────────────────────────────────────────
-function GoogleSignInModal({
-  onClose,
-  onSuccess,
-  mode,
-}: {
-  onClose: () => void;
-  onSuccess: (user: User) => void;
-  mode: "login" | "signup";
-}) {
-  const [step, setStep] = useState<"email" | "name">("email");
-  const [email, setEmail] = useState("");
-  const [name, setName] = useState("");
-  const [emailErr, setEmailErr] = useState("");
-  const [nameErr, setNameErr] = useState("");
-  const [loading, setLoading] = useState(false);
-
-  const handleEmailNext = () => {
-    const err = validateEmail(email);
-    if (err) { setEmailErr(err); return; }
-    setEmailErr("");
-    const existing = findAccount(email);
-    if (existing) {
-      setLoading(true);
-      setTimeout(() => {
-        const user: User = { name: existing.name, email: existing.email, phone: existing.phone, plan: existing.plan, joinedAt: existing.joinedAt };
-        saveSession(user);
-        onSuccess(user);
-      }, 700);
-    } else {
-      setStep("name");
-    }
-  };
-
-  const handleCreate = () => {
-    if (!name.trim()) { setNameErr("Please enter your name"); return; }
-    setNameErr("");
-    setLoading(true);
-    setTimeout(() => {
-      const acc: StoredAccount = {
-        name: name.trim(), email, phone: "",
-        password: "",
-        plan: "Free Trial",
-        joinedAt: new Date().toLocaleDateString("en-IN", { month: "short", year: "numeric" }),
-      };
-      saveAccount(acc);
-      const user: User = { name: acc.name, email: acc.email, phone: acc.phone, plan: acc.plan, joinedAt: acc.joinedAt };
-      saveSession(user);
-      onSuccess(user);
-    }, 800);
-  };
-
+// ─── Spinner ──────────────────────────────────────────────────────────────────
+function Spinner({ size = 16, className = "" }: { size?: number; className?: string }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center px-4" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-      <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative bg-white rounded-3xl shadow-2xl w-full max-w-sm p-8 flex flex-col items-center">
-        <button onClick={onClose} className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 transition-colors">
-          <X size={18} />
-        </button>
-        <div className="flex items-center gap-2 mb-2">
-          <GoogleIcon />
-          <span className="text-base font-semibold text-slate-700">Sign in with Google</span>
-        </div>
-        <p className="text-xs text-slate-400 mb-6 text-center">Continue to <span className="font-semibold text-slate-600">Errortrack</span></p>
-
-        {loading ? (
-          <div className="flex flex-col items-center gap-3 py-6">
-            <svg className="animate-spin h-8 w-8 text-blue-600" viewBox="0 0 24 24" fill="none">
-              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
-              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/>
-            </svg>
-            <p className="text-sm text-slate-500">{step === "name" ? "Creating account…" : "Signing you in…"}</p>
-          </div>
-        ) : step === "email" ? (
-          <>
-            <div className="w-full mb-4">
-              <label className="text-xs font-semibold text-slate-500 block mb-1.5">Google Email</label>
-              <input
-                type="email"
-                value={email}
-                onChange={e => { setEmail(e.target.value); setEmailErr(""); }}
-                onKeyDown={e => e.key === "Enter" && handleEmailNext()}
-                className={`w-full border rounded-xl px-4 py-2.5 text-sm bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all ${emailErr ? "border-red-400" : "border-slate-200"}`}
-                placeholder="yourname@gmail.com"
-                autoFocus
-              />
-              <FieldError msg={emailErr} />
-            </div>
-            <button
-              onClick={handleEmailNext}
-              className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl py-2.5 text-sm transition-colors"
-            >
-              Next
-            </button>
-            <p className="text-xs text-slate-400 mt-4 text-center">
-              {mode === "login"
-                ? "If no account exists, one will be created for you."
-                : "We'll create your account automatically."}
-            </p>
-          </>
-        ) : (
-          <>
-            <div className="w-full mb-1">
-              <p className="text-xs text-slate-500 mb-3 text-center">No account found for <span className="font-semibold text-slate-700">{email}</span>. Tell us your name to get started.</p>
-              <label className="text-xs font-semibold text-slate-500 block mb-1.5">Your Name</label>
-              <input
-                type="text"
-                value={name}
-                onChange={e => { setName(e.target.value); setNameErr(""); }}
-                onKeyDown={e => e.key === "Enter" && handleCreate()}
-                className={`w-full border rounded-xl px-4 py-2.5 text-sm bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all ${nameErr ? "border-red-400" : "border-slate-200"}`}
-                placeholder="Rahul Gupta"
-                autoFocus
-              />
-              <FieldError msg={nameErr} />
-            </div>
-            <button
-              onClick={handleCreate}
-              className="w-full mt-4 bg-green-600 hover:bg-green-700 text-white font-semibold rounded-xl py-2.5 text-sm transition-colors"
-            >
-              Create Account &amp; Continue
-            </button>
-            <button onClick={() => setStep("email")} className="mt-2 text-xs text-slate-400 hover:text-slate-600">← Use different email</button>
-          </>
-        )}
-      </div>
-    </div>
+    <svg className={`animate-spin ${className}`} width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
+      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/>
+    </svg>
   );
 }
 
@@ -300,16 +159,16 @@ function PublicNav({ onNavigate }: { onNavigate: (p: Page) => void }) {
 }
 
 // ─── App Navbar ────────────────────────────────────────────────────────────────
-function AppNav({ current, onNavigate, onLogout }: {
+function AppNav({ current, onNavigate, onLogout, user }: {
   current: Page;
   onNavigate: (p: Page) => void;
   onLogout: () => void;
+  user: User | null;
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
-  const user = getSession();
   const displayName = user?.name?.split(" ")[0] ?? "User";
-  const initials = user?.name ? user.name.split(" ").map(n => n[0]).join("").slice(0, 2).toUpperCase() : "U";
+  const initials = user?.name ? user.name.split(" ").map((n: string) => n[0]).join("").slice(0, 2).toUpperCase() : "U";
   const links: { label: string; page: Page; icon: React.ReactNode }[] = [
     { label: "Dashboard", page: "dashboard", icon: <Home size={16} /> },
     { label: "Practice", page: "practice", icon: <BookOpen size={16} /> },
@@ -680,16 +539,16 @@ function PricingPage({ onNavigate }: { onNavigate: (p: Page) => void }) {
 // ═══════════════════════════════════════════════════════════════════════════════
 // PAGE 3 — LOGIN
 // ═══════════════════════════════════════════════════════════════════════════════
-function LoginPage({ onNavigate, onLogin }: { onNavigate: (p: Page) => void; onLogin: (u: User) => void }) {
+function LoginPage({ onNavigate }: { onNavigate: (p: Page) => void }) {
   const [show, setShow] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<{ email?: string; password?: string; general?: string }>({});
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [success, setSuccess] = useState(false);
-  const [googleOpen, setGoogleOpen] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const errs: typeof errors = {};
     const emailErr = validateEmail(email);
@@ -698,35 +557,26 @@ function LoginPage({ onNavigate, onLogin }: { onNavigate: (p: Page) => void; onL
     if (Object.keys(errs).length) { setErrors(errs); return; }
     setErrors({});
     setLoading(true);
-    setTimeout(() => {
-      const account = findAccount(email);
-      if (!account) {
-        setErrors({ general: "No account found with this email. Please sign up." });
-        setLoading(false);
-        return;
-      }
-      if (account.password !== password) {
-        setErrors({ general: "Incorrect password. Please try again." });
-        setLoading(false);
-        return;
-      }
-      const user: User = { name: account.name, email: account.email, phone: account.phone, plan: account.plan, joinedAt: account.joinedAt };
-      saveSession(user);
-      onLogin(user);
-      setSuccess(true);
-      setTimeout(() => onNavigate("dashboard"), 600);
-    }, 800);
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) {
+      setErrors({ general: error.message.includes("Invalid") ? "Incorrect email or password." : error.message });
+      setLoading(false);
+      return;
+    }
+    setSuccess(true);
+    setTimeout(() => onNavigate("dashboard"), 600);
   };
 
-  const handleGoogleSuccess = (user: User) => {
-    onLogin(user);
-    setGoogleOpen(false);
-    onNavigate("dashboard");
+  const handleGoogle = async () => {
+    setGoogleLoading(true);
+    await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: SITE_URL },
+    });
   };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-green-50 flex flex-col" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-      {googleOpen && <GoogleSignInModal mode="login" onClose={() => setGoogleOpen(false)} onSuccess={handleGoogleSuccess} />}
       <PublicNav onNavigate={onNavigate} />
       <div className="flex-1 flex items-center justify-center px-4 py-12">
         <Card className="w-full max-w-md p-8 shadow-lg">
@@ -740,10 +590,12 @@ function LoginPage({ onNavigate, onLogin }: { onNavigate: (p: Page) => void; onL
 
           <button
             type="button"
-            onClick={() => setGoogleOpen(true)}
-            className="w-full flex items-center justify-center gap-3 border border-slate-200 rounded-xl py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 active:bg-slate-100 transition-colors mb-4 shadow-sm"
+            onClick={handleGoogle}
+            disabled={googleLoading}
+            className="w-full flex items-center justify-center gap-3 border border-slate-200 rounded-xl py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 active:bg-slate-100 transition-colors mb-4 shadow-sm disabled:opacity-60"
           >
-            <GoogleIcon /> Continue with Google
+            {googleLoading ? <Spinner size={18} className="text-slate-500" /> : <GoogleIcon />}
+            Continue with Google
           </button>
           <div className="relative flex items-center gap-3 mb-5">
             <div className="flex-1 border-t border-slate-100" />
@@ -798,12 +650,7 @@ function LoginPage({ onNavigate, onLogin }: { onNavigate: (p: Page) => void; onL
               <button type="button" className="text-xs text-blue-600 font-semibold hover:underline">Forgot Password?</button>
             </div>
             <Btn type="submit" className="w-full" size="lg">
-              {loading ? (
-                <span className="flex items-center gap-2">
-                  <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg>
-                  Logging in…
-                </span>
-              ) : "Login"}
+              {loading ? <span className="flex items-center gap-2"><Spinner size={16} />Logging in…</span> : "Login"}
             </Btn>
           </form>
 
@@ -820,7 +667,7 @@ function LoginPage({ onNavigate, onLogin }: { onNavigate: (p: Page) => void; onL
 // ═══════════════════════════════════════════════════════════════════════════════
 // PAGE 4 — SIGNUP
 // ═══════════════════════════════════════════════════════════════════════════════
-function SignupPage({ onNavigate, onLogin }: { onNavigate: (p: Page) => void; onLogin: (u: User) => void }) {
+function SignupPage({ onNavigate }: { onNavigate: (p: Page) => void }) {
   const [show, setShow] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -828,11 +675,12 @@ function SignupPage({ onNavigate, onLogin }: { onNavigate: (p: Page) => void; on
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<{ name?: string; email?: string; phone?: string; password?: string; general?: string }>({});
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [success, setSuccess] = useState(false);
 
   const clearErr = (field: keyof typeof errors) => setErrors(v => ({ ...v, [field]: undefined, general: undefined }));
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const errs: typeof errors = {};
     if (!name.trim()) errs.name = "Full name is required";
@@ -844,29 +692,27 @@ function SignupPage({ onNavigate, onLogin }: { onNavigate: (p: Page) => void; on
     if (Object.keys(errs).length) { setErrors(errs); return; }
     setErrors({});
     setLoading(true);
-    setTimeout(() => {
-      if (findAccount(email)) {
-        setErrors({ general: "An account with this email already exists. Please log in." });
-        setLoading(false);
-        return;
-      }
-      const acc: StoredAccount = {
-        name: name.trim(), email, phone,
-        password,
-        plan: "Free Trial",
-        joinedAt: new Date().toLocaleDateString("en-IN", { month: "short", year: "numeric" }),
-      };
-      saveAccount(acc);
-      const user: User = { name: acc.name, email: acc.email, phone: acc.phone, plan: acc.plan, joinedAt: acc.joinedAt };
-      saveSession(user);
-      onLogin(user);
-      setSuccess(true);
-      setTimeout(() => onNavigate("dashboard"), 700);
-    }, 900);
+    const { error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: { data: { full_name: name.trim(), phone } },
+    });
+    if (error) {
+      setErrors({ general: error.message });
+      setLoading(false);
+      return;
+    }
+    setSuccess(true);
+    setTimeout(() => onNavigate("dashboard"), 800);
   };
 
-  const [googleOpen, setGoogleOpen] = useState(false);
-  const handleGoogleSuccess = (user: User) => { onLogin(user); setGoogleOpen(false); onNavigate("dashboard"); };
+  const handleGoogle = async () => {
+    setGoogleLoading(true);
+    await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: SITE_URL },
+    });
+  };
 
   const strength = password.length === 0 ? 0 : password.length < 6 ? 1 : password.length < 8 ? 2 : /[A-Z]/.test(password) && /[0-9]/.test(password) ? 4 : 3;
   const strengthLabel = ["", "Weak", "Fair", "Good", "Strong"];
@@ -874,7 +720,6 @@ function SignupPage({ onNavigate, onLogin }: { onNavigate: (p: Page) => void; on
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-green-50 flex flex-col" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-      {googleOpen && <GoogleSignInModal mode="signup" onClose={() => setGoogleOpen(false)} onSuccess={handleGoogleSuccess} />}
       <PublicNav onNavigate={onNavigate} />
       <div className="flex-1 flex items-center justify-center px-4 py-12">
         <Card className="w-full max-w-md p-8 shadow-lg">
@@ -891,10 +736,12 @@ function SignupPage({ onNavigate, onLogin }: { onNavigate: (p: Page) => void; on
 
           <button
             type="button"
-            onClick={() => setGoogleOpen(true)}
-            className="w-full flex items-center justify-center gap-3 border border-slate-200 rounded-xl py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 active:bg-slate-100 transition-colors mb-4 shadow-sm"
+            onClick={handleGoogle}
+            disabled={googleLoading}
+            className="w-full flex items-center justify-center gap-3 border border-slate-200 rounded-xl py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 active:bg-slate-100 transition-colors mb-4 shadow-sm disabled:opacity-60"
           >
-            <GoogleIcon /> Sign up with Google
+            {googleLoading ? <Spinner size={18} className="text-slate-500" /> : <GoogleIcon />}
+            Sign up with Google
           </button>
           <div className="relative flex items-center gap-3 mb-5">
             <div className="flex-1 border-t border-slate-100" />
@@ -909,7 +756,7 @@ function SignupPage({ onNavigate, onLogin }: { onNavigate: (p: Page) => void; on
           )}
           {success && (
             <div className="mb-4 p-3 rounded-xl bg-green-50 border border-green-200 flex items-center gap-2 text-sm text-green-700">
-              <CheckCircle size={15} className="shrink-0" />Account created! Redirecting to dashboard…
+              <CheckCircle size={15} className="shrink-0" />Account created! Check your email to confirm, then log in.
             </div>
           )}
 
@@ -989,12 +836,7 @@ function SignupPage({ onNavigate, onLogin }: { onNavigate: (p: Page) => void; on
               <a href="#" className="text-blue-600 hover:underline">Privacy Policy</a>.
             </p>
             <Btn variant="green" type="submit" className="w-full mt-5" size="lg">
-              {loading ? (
-                <span className="flex items-center gap-2">
-                  <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg>
-                  Creating account…
-                </span>
-              ) : "Create Account — Free for 3 Days"}
+              {loading ? <span className="flex items-center gap-2"><Spinner size={16} />Creating account…</span> : "Create Account — Free for 3 Days"}
             </Btn>
           </form>
 
@@ -1027,7 +869,7 @@ function DashboardPage({ onNavigate, user, onLogout }: { onNavigate: (p: Page) =
   const subjectColors: Record<string, "blue" | "amber" | "green"> = { Physics: "blue", Chemistry: "amber", Biology: "green" };
   return (
     <div className="min-h-screen bg-slate-50" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-      <AppNav current="dashboard" onNavigate={onNavigate} onLogout={onLogout} />
+      <AppNav current="dashboard" onNavigate={onNavigate} onLogout={onLogout} user={user} />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-7 gap-4">
           <div>
@@ -1101,7 +943,7 @@ function DashboardPage({ onNavigate, user, onLogout }: { onNavigate: (p: Page) =
 // ═══════════════════════════════════════════════════════════════════════════════
 // PAGE 6 — PRACTICE
 // ═══════════════════════════════════════════════════════════════════════════════
-function PracticePage({ onNavigate, onLogout }: { onNavigate: (p: Page) => void; onLogout: () => void }) {
+function PracticePage({ onNavigate, onLogout, user }: { onNavigate: (p: Page) => void; onLogout: () => void; user: User | null }) {
   const [subject, setSubject] = useState("Physics");
   const subjects = ["Physics", "Chemistry", "Botany", "Zoology"];
   const chapters: Record<string, { name: string; total: number; done: number }[]> = {
@@ -1135,7 +977,7 @@ function PracticePage({ onNavigate, onLogout }: { onNavigate: (p: Page) => void;
   };
   return (
     <div className="min-h-screen bg-slate-50" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-      <AppNav current="practice" onNavigate={onNavigate} onLogout={onLogout} />
+      <AppNav current="practice" onNavigate={onNavigate} onLogout={onLogout} user={user} />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 flex gap-6">
         <div className="w-48 shrink-0 hidden md:block">
           <p className="text-xs font-semibold text-slate-400 uppercase tracking-widest mb-3 px-3">Subjects</p>
@@ -1194,7 +1036,7 @@ function PracticePage({ onNavigate, onLogout }: { onNavigate: (p: Page) => void;
 // ═══════════════════════════════════════════════════════════════════════════════
 // PAGE 7 — QUESTION
 // ═══════════════════════════════════════════════════════════════════════════════
-function QuestionPage({ onNavigate, onLogout }: { onNavigate: (p: Page) => void; onLogout: () => void }) {
+function QuestionPage({ onNavigate, onLogout, user }: { onNavigate: (p: Page) => void; onLogout: () => void; user: User | null }) {
   const [selected, setSelected] = useState<number | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [current, setCurrent] = useState(1);
@@ -1210,7 +1052,7 @@ function QuestionPage({ onNavigate, onLogout }: { onNavigate: (p: Page) => void;
   const handleNext = () => { setSelected(null); setSubmitted(false); setCurrent(c => Math.min(c + 1, total)); };
   return (
     <div className="min-h-screen bg-slate-50" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-      <AppNav current="practice" onNavigate={onNavigate} onLogout={onLogout} />
+      <AppNav current="practice" onNavigate={onNavigate} onLogout={onLogout} user={user} />
       <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8">
         <div className="flex items-center justify-between mb-4">
           <div>
@@ -1287,7 +1129,7 @@ function QuestionPage({ onNavigate, onLogout }: { onNavigate: (p: Page) => void;
 // ═══════════════════════════════════════════════════════════════════════════════
 // PAGE 8 — PYQ
 // ═══════════════════════════════════════════════════════════════════════════════
-function PYQPage({ onNavigate, onLogout }: { onNavigate: (p: Page) => void; onLogout: () => void }) {
+function PYQPage({ onNavigate, onLogout, user }: { onNavigate: (p: Page) => void; onLogout: () => void; user: User | null }) {
   const [year, setYear] = useState("All");
   const [subj, setSubj] = useState("All");
   const years = ["All", "2025", "2024", "2023", "2022", "2021", "2020", "2019"];
@@ -1309,7 +1151,7 @@ function PYQPage({ onNavigate, onLogout }: { onNavigate: (p: Page) => void; onLo
   const diffColor: Record<string, "green" | "amber" | "red"> = { Easy: "green", Medium: "amber", Hard: "red" };
   return (
     <div className="min-h-screen bg-slate-50" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-      <AppNav current="pyq" onNavigate={onNavigate} onLogout={onLogout} />
+      <AppNav current="pyq" onNavigate={onNavigate} onLogout={onLogout} user={user} />
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8">
         <div className="mb-7">
           <h1 className="text-2xl font-extrabold text-slate-900">Previous Year Questions</h1>
@@ -1372,7 +1214,7 @@ function PYQPage({ onNavigate, onLogout }: { onNavigate: (p: Page) => void; onLo
 // ═══════════════════════════════════════════════════════════════════════════════
 // PAGE 9 — MOCK TEST
 // ═══════════════════════════════════════════════════════════════════════════════
-function MockTestPage({ onNavigate, onLogout }: { onNavigate: (p: Page) => void; onLogout: () => void }) {
+function MockTestPage({ onNavigate, onLogout, user }: { onNavigate: (p: Page) => void; onLogout: () => void; user: User | null }) {
   const tests = [
     { name: "Full Syllabus Test — 01", type: "Full", q: 180, duration: "3h 20m", marks: 720, color: "border-blue-300 bg-blue-50", badge: "blue" as const, recommended: true },
     { name: "Full Syllabus Test — 02", type: "Full", q: 180, duration: "3h 20m", marks: 720, color: "border-blue-200 bg-white", badge: "blue" as const },
@@ -1385,7 +1227,7 @@ function MockTestPage({ onNavigate, onLogout }: { onNavigate: (p: Page) => void;
   ];
   return (
     <div className="min-h-screen bg-slate-50" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-      <AppNav current="mocktest" onNavigate={onNavigate} onLogout={onLogout} />
+      <AppNav current="mocktest" onNavigate={onNavigate} onLogout={onLogout} user={user} />
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8">
         <div className="mb-7">
           <h1 className="text-2xl font-extrabold text-slate-900">Mock Tests</h1>
@@ -1425,7 +1267,7 @@ function MockTestPage({ onNavigate, onLogout }: { onNavigate: (p: Page) => void;
 // ═══════════════════════════════════════════════════════════════════════════════
 // PAGE 10 — ANALYTICS
 // ═══════════════════════════════════════════════════════════════════════════════
-function AnalyticsPage({ onNavigate, onLogout }: { onNavigate: (p: Page) => void; onLogout: () => void }) {
+function AnalyticsPage({ onNavigate, onLogout, user }: { onNavigate: (p: Page) => void; onLogout: () => void; user: User | null }) {
   const weekly = [
     { day: "Mon", questions: 45, accuracy: 68 },
     { day: "Tue", questions: 62, accuracy: 71 },
@@ -1457,7 +1299,7 @@ function AnalyticsPage({ onNavigate, onLogout }: { onNavigate: (p: Page) => void
   ];
   return (
     <div className="min-h-screen bg-slate-50" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-      <AppNav current="analytics" onNavigate={onNavigate} onLogout={onLogout} />
+      <AppNav current="analytics" onNavigate={onNavigate} onLogout={onLogout} user={user} />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
         <div className="mb-7">
           <h1 className="text-2xl font-extrabold text-slate-900">Performance Analytics</h1>
@@ -1560,7 +1402,7 @@ function ProfilePage({ onNavigate, user, onLogout }: { onNavigate: (p: Page) => 
 
   return (
     <div className="min-h-screen bg-slate-50" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-      <AppNav current={"profile" as Page} onNavigate={onNavigate} onLogout={onLogout} />
+      <AppNav current={"profile" as Page} onNavigate={onNavigate} onLogout={onLogout} user={user} />
       <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8">
         <h1 className="text-2xl font-extrabold text-slate-900 mb-6">My Profile</h1>
         <Card className="p-6 mb-5">
@@ -1655,7 +1497,7 @@ function ProfilePage({ onNavigate, user, onLogout }: { onNavigate: (p: Page) => 
 // ═══════════════════════════════════════════════════════════════════════════════
 // PAGE 12 — ADMIN
 // ═══════════════════════════════════════════════════════════════════════════════
-function AdminPage({ onNavigate, onLogout }: { onNavigate: (p: Page) => void; onLogout: () => void }) {
+function AdminPage({ onNavigate, onLogout, user }: { onNavigate: (p: Page) => void; onLogout: () => void; user: User | null }) {
   const [activeTab, setActiveTab] = useState<"overview" | "questions" | "users">("overview");
   const users = [
     { name: "Priya Sharma", email: "priya@gmail.com", plan: "Premium", status: "Active", joined: "Nov 2025" },
@@ -1676,7 +1518,7 @@ function AdminPage({ onNavigate, onLogout }: { onNavigate: (p: Page) => void; on
   const planBadgeColor: Record<string, "green" | "blue" | "amber"> = { Premium: "green", Standard: "blue", Trial: "amber" };
   return (
     <div className="min-h-screen bg-slate-50" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-      <AppNav current="dashboard" onNavigate={onNavigate} onLogout={onLogout} />
+      <AppNav current="admin" onNavigate={onNavigate} onLogout={onLogout} user={user} />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
         <div className="flex items-center justify-between mb-7">
           <div>
@@ -1844,22 +1686,47 @@ function AdminPage({ onNavigate, onLogout }: { onNavigate: (p: Page) => void; on
 // ═══════════════════════════════════════════════════════════════════════════════
 export default function App() {
   const [page, setPage] = useState<Page>("home");
-  const [user, setUser] = useState<User | null>(() => getSession());
+  const [user, setUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (session) { setUser(userFromSession(session)); setPage("dashboard"); }
+      setAuthReady(true);
+    });
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session) {
+        const u = userFromSession(session);
+        setUser(u);
+        setPage(p => (p === "login" || p === "signup" || p === "home") ? "dashboard" : p);
+      } else {
+        setUser(null);
+        setPage("home");
+      }
+    });
+    return () => subscription.unsubscribe();
+  }, []);
 
   const nav = (p: Page) => { setPage(p); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  const handleLogout = async () => { await supabase.auth.signOut(); };
 
-  const handleLogin = (u: User) => setUser(u);
-  const handleLogout = () => { clearSession(); setUser(null); };
+  if (!authReady) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-white">
+        <Spinner size={32} className="text-blue-600" />
+      </div>
+    );
+  }
 
-  const authProps = { onLogout: handleLogout };
+  const authProps = { onLogout: handleLogout, user };
   const dashProps = { ...authProps, user };
 
   return (
     <div style={{ fontFamily: "'Plus Jakarta Sans', Inter, sans-serif" }}>
       {page === "home" && <HomePage onNavigate={nav} />}
       {page === "pricing" && <PricingPage onNavigate={nav} />}
-      {page === "login" && <LoginPage onNavigate={nav} onLogin={handleLogin} />}
-      {page === "signup" && <SignupPage onNavigate={nav} onLogin={handleLogin} />}
+      {page === "login" && <LoginPage onNavigate={nav} />}
+      {page === "signup" && <SignupPage onNavigate={nav} />}
       {page === "dashboard" && <DashboardPage onNavigate={nav} {...dashProps} />}
       {page === "practice" && <PracticePage onNavigate={nav} {...authProps} />}
       {page === "question" && <QuestionPage onNavigate={nav} {...authProps} />}
