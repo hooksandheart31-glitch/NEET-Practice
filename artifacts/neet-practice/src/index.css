@@ -68,8 +68,13 @@
     @apply border-border;
   }
 
+  html {
+    background-color: #ffffff;
+  }
+
   body {
-    @apply bg-background text-foreground;
+    background-color: #ffffff;
+    color: #0f172a;
     font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
   }
 }
