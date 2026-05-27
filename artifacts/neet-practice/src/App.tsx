@@ -559,7 +559,14 @@ function LoginPage({ onNavigate }: { onNavigate: (p: Page) => void }) {
     setLoading(true);
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) {
-      setErrors({ general: error.message.includes("Invalid") ? "Incorrect email or password." : error.message });
+      const msg = error.message.toLowerCase();
+      if (msg.includes("invalid login") || msg.includes("invalid credentials")) {
+        setErrors({ general: "Incorrect email or password. Please try again." });
+      } else if (msg.includes("email not confirmed")) {
+        setErrors({ general: "Please confirm your email first. Check your inbox for a verification link." });
+      } else {
+        setErrors({ general: error.message });
+      }
       setLoading(false);
       return;
     }
@@ -569,10 +576,14 @@ function LoginPage({ onNavigate }: { onNavigate: (p: Page) => void }) {
 
   const handleGoogle = async () => {
     setGoogleLoading(true);
-    await supabase.auth.signInWithOAuth({
+    const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: { redirectTo: SITE_URL },
     });
+    if (error) {
+      setErrors({ general: "Google sign-in is not enabled yet. Please use email & password, or enable Google in your Supabase dashboard under Authentication → Providers." });
+      setGoogleLoading(false);
+    }
   };
 
   return (
@@ -692,26 +703,36 @@ function SignupPage({ onNavigate }: { onNavigate: (p: Page) => void }) {
     if (Object.keys(errs).length) { setErrors(errs); return; }
     setErrors({});
     setLoading(true);
-    const { error } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: { data: { full_name: name.trim(), phone } },
     });
     if (error) {
-      setErrors({ general: error.message });
+      if (error.message.toLowerCase().includes("already registered") || error.message.toLowerCase().includes("user already")) {
+        setErrors({ general: "An account with this email already exists. Please log in instead." });
+      } else {
+        setErrors({ general: error.message });
+      }
       setLoading(false);
       return;
     }
     setSuccess(true);
-    setTimeout(() => onNavigate("dashboard"), 800);
+    if (data.session) {
+      setTimeout(() => onNavigate("dashboard"), 800);
+    }
   };
 
   const handleGoogle = async () => {
     setGoogleLoading(true);
-    await supabase.auth.signInWithOAuth({
+    const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: { redirectTo: SITE_URL },
     });
+    if (error) {
+      setErrors({ general: "Google sign-in is not enabled yet. Please use email & password, or enable Google in your Supabase dashboard under Authentication → Providers." });
+      setGoogleLoading(false);
+    }
   };
 
   const strength = password.length === 0 ? 0 : password.length < 6 ? 1 : password.length < 8 ? 2 : /[A-Z]/.test(password) && /[0-9]/.test(password) ? 4 : 3;
